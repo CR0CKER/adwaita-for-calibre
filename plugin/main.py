@@ -522,8 +522,9 @@ class AdwaitaAction(InterfaceAction):
             self.theme = Theme(resources)
             self.active = install(self.theme)
             if self.active:
-                from calibre_plugins.adwaita_for_calibre import bookshelf, covers, layoutmenu
+                from calibre_plugins.adwaita_for_calibre import bookshelf, covers, gridcolors, layoutmenu
                 bookshelf.install(self.theme)
+                gridcolors.install(self.theme)
                 layoutmenu.install()
                 covers.install()
                 from calibre_plugins.adwaita_for_calibre import metadata

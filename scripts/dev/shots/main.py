@@ -39,12 +39,14 @@ class Shots(InterfaceAction):
             ('sidebar', self.sidebar), ('perf', self.perf),
             ('edges', self.edges), ('details', self.details), ('toggles', self.toggles),
             ('sidetoggle', self.sidetoggle), ('covertoggle', self.covertoggle), ('slide', self.slide),
-            ('coverroom', self.coverroom), ('coverzoom', self.coverzoom), ('mdcheck', self.mdcheck),
+            ('coverroom', self.coverroom), ('coverzoom', self.coverzoom),
+            ('gridscroll', self.gridscroll), ('mdcheck', self.mdcheck),
             ('reset', self.reset),
             ('menu', self.menu),
             ('menus', self.menus), ('grid', self.grid),
             ('prefs', self.prefs), ('metadata', self.metadata), ('news', self.news),
-            ('flip', self.flip), ('views', self.views), ('closebtn', self.closebtn),
+            ('flip', self.flip), ('gridflip', self.gridscroll),
+            ('views', self.views), ('closebtn', self.closebtn),
             ('prefcheck', self.prefcheck), ('configs', self.configs), ('headerdump', self.headerdump),
             ('quit', self.quit),
         ]
@@ -314,6 +316,97 @@ class Shots(InterfaceAction):
             bad = sum(1 for px in edge if off(px))
             self.check(bad == 0, f'details cover shadow fits its view ({bad} edge pixels not background)')
         self.next()
+
+    def gridscroll(self):
+        # The cover grid's overlay scroll bar must show while and just after scrolling, in both
+        # modes. Its thumb colour follows the grid's palette Base (white pill on a "dark" Base),
+        # which calibre sets to its own grid colour; in light mode that was dark grey under the
+        # plugin's white grid, so nothing showed (gridcolors.py). Three ways in: a mouse wheel
+        # (no scroll phases), a touchpad (ScrollBegin/Update/End) and setValue. Bar pixels = a
+        # grab of the bar's rect minus the same grab with the bar hidden.
+        from qt.core import QColor, QPalette, QPointF, QWheelEvent
+        gui = self.gui
+        av = gui.library_view.alternate_views
+        av.show_view('grid')
+        gui.resize(gui.width(), 700)
+        grid = av.current_view
+        pal = grid.palette()
+        base, text = pal.color(QPalette.ColorRole.Base), pal.color(QPalette.ColorRole.Text)
+        drawn = QColor(gui.grab(grid.viewport().geometry().translated(
+            grid.mapTo(gui, QPoint(0, 0)))).toImage().pixel(2, 2))
+        self.check(abs(drawn.lightness() - text.lightness()) > 100,
+                   f'gridscroll: grid text {text.name()} contrasts with the drawn {drawn.name()}')
+        self.check(abs(drawn.lightness() - base.lightness()) < 40,
+                   f'gridscroll: grid palette Base {base.name()} matches the drawn {drawn.name()}')
+
+        def bar_pixels(sb):
+            if not sb.isVisible():
+                return 0
+            r = sb.geometry()
+            r.moveTopLeft(sb.parentWidget().mapTo(gui, r.topLeft()))
+            a = gui.grab(r).toImage()
+            sb.hide()
+            b = gui.grab(r).toImage()
+            sb.show()
+            return sum(1 for y in range(a.height()) for x in range(a.width())
+                       if a.pixel(x, y) != b.pixel(x, y))
+
+        def wheel(v, phase, pixel, angle):
+            vp = v.viewport()
+            pos = QPointF(vp.width() / 2, vp.height() / 2)
+            ev = QWheelEvent(pos, QPointF(vp.mapToGlobal(pos.toPoint())), pixel, angle,
+                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, phase, False)
+            QApplication.sendEvent(vp, ev)
+
+        def mouse(v):
+            for _ in range(3):
+                wheel(v, Qt.ScrollPhase.NoScrollPhase, QPoint(0, 0), QPoint(0, -120))
+
+        def touchpad(v):
+            wheel(v, Qt.ScrollPhase.ScrollBegin, QPoint(0, 0), QPoint(0, 0))
+            for _ in range(6):
+                wheel(v, Qt.ScrollPhase.ScrollUpdate, QPoint(0, -40), QPoint(0, -120))
+            wheel(v, Qt.ScrollPhase.ScrollEnd, QPoint(0, 0), QPoint(0, 0))
+
+        def setvalue(v):
+            sb = v.verticalScrollBar()
+            sb.setValue(sb.value() + 200)
+
+        kinds = [('mouse', mouse), ('touchpad', touchpad), ('setvalue', setvalue)]
+        times = (0, 100, 300, 800)
+
+        def run_kind():
+            if not kinds:
+                self.next()
+                return
+            name, fn = kinds.pop(0)
+            v = av.current_view
+            v.verticalScrollBar().setValue(0)
+
+            def go():
+                sb = v.verticalScrollBar()
+                fn(v)
+                seen = []
+
+                def sample(i):
+                    if i == len(times):
+                        print(f'GRIDSCROLL {name} value={sb.value()} pixels={seen}', flush=True)
+                        self.check(max(seen) > 50, f'gridscroll: bar visible after {name} scroll')
+                        self.later(1200, run_kind)
+                        return
+
+                    def take():
+                        seen.append(bar_pixels(sb))
+                        if i == 0 and name == 'mouse':
+                            r = v.geometry()
+                            r.moveTopLeft(v.parentWidget().mapTo(gui, r.topLeft()))
+                            r.setLeft(r.right() - 120)
+                            gui.grab(r).save(os.path.join(self.dir, f'{self.tag}-gridscroll.png'))
+                        sample(i + 1)
+                    self.later(times[i] - (times[i - 1] if i else 0), take)
+                sample(0)
+            self.later(1500, go)
+        self.later(1000, run_kind)
 
     def coverzoom(self):
         # The details cover appears at its final size: no zoom-in from 0x0 on a new book or a

@@ -13,6 +13,7 @@
 | `plugin/slide.py` | Side panes slide in and out (snapshot overlay over calibre's final layout) |
 | `plugin/shade.py` | Raised-bar shadows over the book area and the tag browser |
 | `plugin/covers.py` | Cover card shadow (grid, details pane), cached |
+| `plugin/gridcolors.py` | Cover grid palette in the plugin's view colours (overlay scroll bar thumb, text under covers) |
 | `plugin/bookshelf.py` | Flat Adwaita colours for the bookshelf view |
 | `plugin/layoutmenu.py` | Layout popup as a popover |
 | `plugin/metadata.py` | Edit metadata: one surface, top-aligned form, dimmed row buttons, sort-state icons, format icon size, cover card |
@@ -38,7 +39,11 @@
   so a broken stylesheet leaves calibre's look instead of crashing.
 - **Overlay scroll bars.** calibre's style (a Fusion proxy) supports `SH_ScrollBar_Transient` but
   only enables it on macOS; the plugin creates `CalibreStyle(1)`. The stylesheet must not style
-  `QScrollBar`, or Qt's stylesheet engine draws them, permanently visible.
+  `QScrollBar`, or Qt's stylesheet engine draws them, permanently visible. The thumb is a
+  translucent white pill when the scroll area's palette `Base` is dark and a black one otherwise,
+  so a view's palette must carry the colour the stylesheet draws: calibre puts its own grid
+  colour (dark grey in light mode) into the cover grid's palette, which made the light-mode thumb
+  white on white; `gridcolors.py` replaces it after calibre's `GridView.do_set_color`.
 - **Popups.** Rounded popups need `WA_TranslucentBackground` before their first show (an event
   filter sets it at `Polish`). Menus get a transparent margin (QSS) into which the filter paints
   libadwaita's popover shadow, and are moved back by that margin when shown.
@@ -170,6 +175,7 @@ scripts/dev/run.sh v5 dark                # screenshots -> .dev/shots/v5-*.png, 
 scripts/dev/run.sh v5 light
 scripts/dev/run.sh before dark plain      # same, without the plugin
 ONLY=main,menu WIDTH=1450 scripts/dev/run.sh x dark
+WAYLAND=1 ONLY=gridscroll scripts/dev/run.sh w light   # native Wayland instead of XWayland
 ```
 
 Steps in `scripts/dev/shots/main.py`: `main`, `jobsbutton` (hidden status bar, Preferences → Interface entry, Ctrl+Shift+S, jobs spinner; `run.sh` clears `show_status_bar` before each run so the default is what is tested), `spinner` (paint gaps and cost), `focus`, `statusbar`, `hover`, `layoutmenu`,
@@ -177,7 +183,7 @@ Steps in `scripts/dev/shots/main.py`: `main`, `jobsbutton` (hidden status bar, P
 header's edge), `toggles` (hides/shows panes), `menu`, `menus` (every menu), `grid`, `prefs`,
 `metadata`, `news`, `details` (scrolled book description), `sidetoggle` (header-bar sidebar
 toggles), `covertoggle` (cover-browser toggle), `slide` (pane slide; `SLIDE_MID_MS`, `SLIDE_LIST`), `coverroom` (details cover shadow
-not clipped), `coverzoom` (details cover shown at full size at once, no zoom-in), `mdcheck` (Edit metadata tidy-up; needs a selected book, so run after `main`), `flip` (live light/dark switch), `views`, `closebtn`, `prefcheck`.
+not clipped), `coverzoom` (details cover shown at full size at once, no zoom-in), `gridscroll` (cover grid's overlay scroll bar shows after mouse, touchpad and programmatic scrolling; grid palette matches the drawn colour; again as `gridflip` after `flip`), `mdcheck` (Edit metadata tidy-up; needs a selected book, so run after `main`), `flip` (live light/dark switch), `views`, `closebtn`, `prefcheck`.
 
 **Other calibre setups** (`configs` step, the second pass of `smoke.sh`). It switches calibre live, the
 way its preferences do (`gprefs` + `bars_manager.init_bars()` / `update_bars()` /
@@ -228,7 +234,8 @@ shortcuts and the header bar does not move, the status bar starts hidden and Pre
 toggles and saves it, the jobs spinner shows exactly while a job runs with the bar hidden, hidden panes free their space and come back (also
 through the header bar's sidebar toggles, which must follow the panes), the
 toolbar saves without Preferences, the book area starts right under the header bar with no strip
-in between, the details cover appears at full size with no zoom-in (`coverzoom`), and a grid
+in between, the details cover appears at full size with no zoom-in (`coverzoom`), the cover grid's
+scroll bar shows while scrolling and its text contrasts with the grid (`gridscroll`), and a grid
 repaint stays within `SMOKE_FRAME_BUDGET_MS` (default 30). A second pass
 runs `configs` with the integrated title bar and a folder device (see *Other calibre setups*).
 The first-run switch is checked separately: `FIRSTRUN=1 ONLY=main,firstrun scripts/dev/run.sh`.
