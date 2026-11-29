@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The cover grid's scroll bar was invisible in light mode: calibre gives the grid its own dark
+  grey background colour, which the plugin painted over in white, and the overlay scroll bar
+  picks its colour from calibre's value, so it was drawn white on white. The grid now carries the
+  plugin's colours, and its scroll bar shows while scrolling. Text under the covers (calibre's
+  *Show titles under covers*) had the same cause and is now dark on the light grid. A cover grid
+  background texture you chose in calibre is left as it is.
+
 ## [0.3.1] - 2026-11-25
 
 ### Changed

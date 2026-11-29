@@ -68,7 +68,8 @@ case "${ICONS:-}" in
 esac
 [ -e "$CFG/dynamic.pickle.json" ] || run --command=calibre-debug com.calibre_ebook.calibre \
     -c "from calibre.utils.config import dynamic; dynamic.set('welcome_wizard_was_run', True)" >/dev/null
-run --env=ADWAITA_SHOT_DIR="$DEV/shots" --env=ADWAITA_SHOT_TAG="$TAG" \
+# WAYLAND=1 runs calibre as a native Wayland client (the Flatpak override forces xcb otherwise).
+run ${WAYLAND:+--env=QT_QPA_PLATFORM=wayland} --env=ADWAITA_SHOT_DIR="$DEV/shots" --env=ADWAITA_SHOT_TAG="$TAG" \
     --env=ADWAITA_SHOT_ONLY="${ONLY:-}" --env=ADWAITA_SHOT_WIDTH="${WIDTH:-0}" --env=ADWAITA_CALIBRE_DEBUG=1 \
     --env=ADWAITA_SMOKE="${ADWAITA_SMOKE:-}" --env=ADWAITA_SLIDE_TIMING="${ADWAITA_SLIDE_TIMING:-}" --env=SLIDE_LIST="${SLIDE_LIST:-}" --env=SLIDE_MID_MS="${SLIDE_MID_MS:-}" --env=ADWAITA_TREE="${ADWAITA_TREE:-}" --env=ADWAITA_DEVICE_DIR="${CONFIGS_DEVICE:+$DEVICE}" --env=ADWAITA_FIRSTRUN="${FIRSTRUN:-}" \
     com.calibre_ebook.calibre --with-library "$DEV/library" --no-update-check 2>&1 \
