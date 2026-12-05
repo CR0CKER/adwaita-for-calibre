@@ -1,7 +1,9 @@
 """Experimental: make the merged header bar the window's title bar (X11 / XWayland only).
 
 The window becomes frameless and translucent. The plugin paints libadwaita's window itself: a
-rounded background (15 px radius) and a soft shadow in a transparent margin. Mutter learns
+rounded background (15 px radius), a soft shadow in a transparent margin, and libadwaita's two
+edge hairlines (`window.csd`: a 1 px white 7 % outline just inside the edge, a 1 px black 5 %
+ring just outside it, in light and dark alike). Mutter learns
 where the real window edge is from `_GTK_FRAME_EXTENTS`, the same property GTK sets for its
 client-side decorations, so maximizing, tiling and snapping ignore the shadow. Dragging the
 empty header bar moves the window, double-click maximizes, the margin resizes, and the window
@@ -33,6 +35,14 @@ from qt.core import (
 SHADOW = 16          # transparent margin for the shadow and the resize grip, logical px
 RADIUS = 15          # libadwaita --window-radius
 CORNER = 20          # along an edge, this close to a corner resizes diagonally
+OUTLINE = (255, 255, 255, 0.07)  # libadwaita window.csd: outline 1px, offset -1px
+RING = (0, 0, 0, 0.05)           # libadwaita window.csd: box-shadow 0 0 0 1px
+
+
+def rgba(c):
+    color = QColor(*c[:3])
+    color.setAlphaF(c[3])
+    return color
 
 
 class X11:
@@ -154,6 +164,33 @@ class Frame(QObject):
             path = QPainterPath()
             path.addRoundedRect(rect.adjusted(-i, -i + 2, i, i + 2), r + i, r + i)
             p.fillPath(path, c)
+        # The ring: a 1 px band just outside the edge.
+        outer, inner = QPainterPath(), QPainterPath()
+        outer.addRoundedRect(rect.adjusted(-1, -1, 1, 1), r + 1, r + 1)
+        inner.addRoundedRect(rect, r, r)
+        p.fillPath(outer.subtracted(inner), rgba(RING))
+
+    def outline_path(self):
+        """The 1 px band just inside the window edge, where libadwaita draws its outline."""
+        rect = self.content_rect()
+        outer, inner = QPainterPath(), QPainterPath()
+        outer.addRoundedRect(rect, RADIUS, RADIUS)
+        inner.addRoundedRect(rect.adjusted(1, 1, -1, -1), RADIUS - 1, RADIUS - 1)
+        return outer.subtracted(inner)
+
+    def paint_outline(self, widget, region):
+        """The outline goes over the children (header bar, panes), so the overlay draws it."""
+        if self.tight() or not self.margin:
+            return
+        rect = self.content_rect().toAlignedRect()
+        band = rect.adjusted(2, 2, -2, -2)  # touch only repaints that reach the edge
+        if band.contains(region.boundingRect()):
+            return
+        p = QPainter(widget)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setClipRegion(region)
+        p.fillPath(self.outline_path(), rgba(OUTLINE))
+        p.end()
 
     def background(self):
         """Shadow + rounded window background, rendered once per size/mode/state. The window is
@@ -318,7 +355,8 @@ class Frame(QObject):
 
 
 class Corners(QWidget):
-    """A click-through layer over the whole window that rounds its corners (Frame.paint_corners)."""
+    """A click-through layer over the whole window that rounds its corners (Frame.paint_corners)
+    and draws the edge outline over the children (Frame.paint_outline)."""
 
     def __init__(self, gui, frame):
         super().__init__(gui)
@@ -340,6 +378,7 @@ class Corners(QWidget):
                        QRect(rect.right() - r, rect.bottom() - r, r + 1, r + 1))
             if any(ev.region().intersects(c) for c in corners):
                 f.paint_corners(self)
+            f.paint_outline(self, ev.region())
         except RuntimeError:
             pass
 
