@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- With the integrated title bar, the window now has libadwaita's edge hairlines, as GNOME apps
+  do: a faint light outline just inside the edge and a faint dark ring just outside it, in light
+  and dark mode. Maximized windows have neither, as in GNOME.
+
 ## [0.3.2] - 2026-11-29
 
 ### Fixed

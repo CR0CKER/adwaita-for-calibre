@@ -47,7 +47,8 @@ class Shots(InterfaceAction):
             ('prefs', self.prefs), ('metadata', self.metadata), ('news', self.news),
             ('flip', self.flip), ('gridflip', self.gridscroll),
             ('views', self.views), ('closebtn', self.closebtn),
-            ('prefcheck', self.prefcheck), ('configs', self.configs), ('headerdump', self.headerdump),
+            ('prefcheck', self.prefcheck), ('outline', self.outline), ('configs', self.configs),
+            ('headerdump', self.headerdump),
             ('quit', self.quit),
         ]
         QTimer.singleShot(int(os.environ.get('ADWAITA_SHOT_DELAY', '5000')), self.next)
@@ -1219,6 +1220,42 @@ class Shots(InterfaceAction):
         diff = sum(1 for a, b in zip(base, px, strict=True) if abs((a >> 24) - (b >> 24)) > 8)
         self.check(diff == 0,
                    f'{tag}: rounded corners intact ({diff} of {len(px)} corner pixels less transparent)')
+
+    def outline(self):
+        """Integrated title bar: libadwaita's window hairlines. At the middle of each edge, the
+        pixel just inside is the one 2 px further in with white 7 % over it, and the pixel just
+        outside is at least 5 % more opaque than the shadow next to it."""
+        frame = getattr(self.gui, '_adwaita_frame', None)
+        if frame is None or getattr(frame, 'header', None) is None or frame.tight():
+            print('OUTLINE skipped: integrated title bar off or maximized', flush=True)
+            self.later(100, self.next)
+            return
+
+        def measure():
+            from qt.core import QColor
+            img = self.gui.grab().toImage()
+            self.save(self.gui, 'outline')
+            dpr = img.devicePixelRatio()
+            r = frame.content_rect()
+            cx, cy = (r.left() + r.right()) / 2, (r.top() + r.bottom()) / 2
+
+            def px(x, y):
+                return QColor.fromRgba(img.pixel(int((x + 0.5) * dpr), int((y + 0.5) * dpr)))
+
+            edges = (('left', (r.left(), cy), (1, 0)), ('right', (r.right() - 1, cy), (-1, 0)),
+                     ('top', (cx, r.top()), (0, 1)), ('bottom', (cx, r.bottom() - 1), (0, -1)))
+            for name, edge, step in edges:
+                (x, y), (dx, dy) = edge, step
+                inner, body = px(x, y), px(x + 2 * dx, y + 2 * dy)
+                want = [round(c * 0.93 + 255 * 0.07) for c in (body.red(), body.green(), body.blue())]
+                got = [inner.red(), inner.green(), inner.blue()]
+                off = max(abs(a - b) for a, b in zip(want, got, strict=True))
+                self.check(off <= 3,
+                           f'outline {name}: inner pixel {got} vs body {body.name()} + white 7 % {want}')
+                ring, shadow = px(x - dx, y - dy).alpha(), px(x - 2 * dx, y - 2 * dy).alpha()
+                self.check(ring - shadow >= 8, f'outline {name}: ring alpha {ring} vs shadow {shadow}')
+            self.next()
+        self.later(800, measure)
 
     def configs(self):
         """Switch calibre through toolbar / menu bar / device setups live, as its preferences do,

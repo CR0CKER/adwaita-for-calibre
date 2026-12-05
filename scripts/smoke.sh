@@ -30,4 +30,4 @@ smoke_pass() {  # smoke_pass <name> [VAR=value ...]: one calibre run; fails unle
 # installs it into the dev profile; it stays for the second).
 smoke_pass window ICONS=1 \
     ONLY=main,jobsbutton,layoutmenu,views,toggles,sidetoggle,covertoggle,slide,coverroom,coverzoom,gridscroll,mdcheck,prefcheck,edges,perf,sidebar,details
-smoke_pass configs INTEGRATED=1 CONFIGS_DEVICE=1 ONLY=main,configs
+smoke_pass configs INTEGRATED=1 CONFIGS_DEVICE=1 ONLY=main,outline,configs
