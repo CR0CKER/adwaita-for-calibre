@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format follows
   3 px taller than wide, so it was drawn as an oval.
 - The search field in the header bar is as tall as the view switcher beside it (it was drawn
   6 px shorter), and its focus ring lies on the field without a gap.
+- Preferences pages no longer cut off their right-hand side. With the plugin's font, six pages
+  (Look & feel, Behavior, Searching, Output options, Metadata plugboards, Metadata download)
+  were wider than the dialog; it now grows to fit the page, up to the width of the screen.
 
 ### Changed
 

@@ -44,7 +44,8 @@ class Shots(InterfaceAction):
             ('reset', self.reset),
             ('menu', self.menu),
             ('menus', self.menus), ('grid', self.grid),
-            ('prefs', self.prefs), ('metadata', self.metadata), ('news', self.news),
+            ('prefs', self.prefs), ('prefsfit', self.prefsfit),
+            ('metadata', self.metadata), ('news', self.news),
             ('flip', self.flip), ('gridflip', self.gridscroll),
             ('views', self.views), ('closebtn', self.closebtn),
             ('prefcheck', self.prefcheck), ('outline', self.outline), ('winbuttons', self.winbuttons),
@@ -1026,6 +1027,38 @@ class Shots(InterfaceAction):
             self.later(300, lambda: (self.save(d, 'mdcheck'), d.reject(), self.later(500, self.next)))
         self.later(2500, run)
         self.gui.iactions['Edit Metadata'].edit_metadata(False)
+
+    def prefsfit(self):
+        # Every Preferences page fits its content: no scroll area on the page is narrower than
+        # what it holds (plugin/prefsfit.py widens the dialog), unless the dialog already fills
+        # the screen. Pages open one after another in one dialog, as a user would click them.
+        from calibre.customize.ui import preferences_plugins
+        from calibre.gui2.preferences.main import Preferences
+        from calibre_plugins.adwaita_for_calibre import prefsfit
+        d = Preferences(self.gui)
+        d.resize(930, 700)  # calibre's size in the dev profile, before any page grew it
+        d.show()
+        plugins = list(preferences_plugins())
+
+        def page(i=0):
+            if i == len(plugins):
+                d.hide()
+                self.next()
+                return
+            d.show_plugin(plugins[i])
+            self.later(700, lambda: measure(i))
+
+        def measure(i):
+            name = plugins[i].gui_name
+            over = prefsfit.overflow(d.scroll_area)
+            avail = d.screen().availableGeometry().width() - prefsfit.SCREEN_MARGIN
+            print(f'PREFSFIT {name!r} overflow {over} dialog {d.width()} (limit {avail})', flush=True)
+            self.check(over <= 0 or d.width() >= avail,
+                       f'prefsfit: {name} fits ({over} px over, dialog {d.width()} px)')
+            if name == 'Look & feel':
+                self.save(d, 'prefsfit-lookfeel')
+            page(i + 1)
+        self.later(1000, page)
 
     def metadata(self):
         self.modal('metadata', lambda: self.gui.iactions['Edit Metadata'].edit_metadata(False))
