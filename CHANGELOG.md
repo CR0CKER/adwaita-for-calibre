@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-19
+
 ### Fixed
 
 - Scroll bars are GNOME's thin overlay bars again on calibre 9.20 and later. calibre 9.20 ships
@@ -176,7 +178,8 @@ First release.
 - The integrated title bar's X11 connection is closed when calibre quits, and X11 calls after
   that are skipped instead of reaching libX11 with a null display (audit L6).
 
-[Unreleased]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/CR0CKER/adwaita-for-calibre/compare/v0.3.0...v0.3.1

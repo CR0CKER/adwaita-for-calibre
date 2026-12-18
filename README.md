@@ -100,7 +100,7 @@ overrides you set for calibre). For a non-Flatpak calibre, start it with `QT_QPA
 
 ## Requirements and limits
 
-- Linux, calibre 9 with its own Qt style (the default). Tested on calibre 9.18 (Flathub) on
+- Linux, calibre 9 with its own Qt style (the default). Tested on calibre 9.20 (Flathub) on
   Fedora 43 / GNOME 49, dark and light. The accent and font come from `xdg-desktop-portal`,
   which GNOME and the Flatpak sandbox provide.
 - calibre's own colour palette setting (Look & feel → *Adjust colors*) has no effect while the
@@ -134,7 +134,7 @@ overrides you set for calibre). For a non-Flatpak calibre, start it with `QT_QPA
 | The integrated title bar setting does nothing | It is ignored on native Wayland by design; see *Integrated title bar* above. |
 | Icons did not change | Install them from Customize plugin → **Use Adwaita icons**, then restart calibre. |
 | The accent colour does not follow GNOME | The accent is read from `xdg-desktop-portal`; make sure it is running, then restart calibre. |
-| Something looks broken after a calibre update | The plugin patches calibre internals and is tested on calibre 9.18. Disable it to compare: `flatpak run --command=calibre-customize com.calibre_ebook.calibre --disable-plugin "Adwaita for calibre"`, and please open an issue. |
+| Something looks broken after a calibre update | The plugin patches calibre internals and is tested on calibre 9.20. Disable it to compare: `flatpak run --command=calibre-customize com.calibre_ebook.calibre --disable-plugin "Adwaita for calibre"`, and please open an issue. |
 
 For a diagnostic log, start calibre with `ADWAITA_CALIBRE_DEBUG=1` set
 (`flatpak run --env=ADWAITA_CALIBRE_DEBUG=1 com.calibre_ebook.calibre`) and read the terminal
