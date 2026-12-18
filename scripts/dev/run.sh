@@ -9,7 +9,10 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TAG="$1"; MODE="$2"; PLAIN="${3:-}"
 DEV="$ROOT/.dev"; CFG="$DEV/config"
 mkdir -p "$CFG" "$DEV/shots"
-run() { flatpak run --unshare=network --env=USER=adwaitadev --env=CALIBRE_CONFIG_DIRECTORY="$CFG" "$@"; }
+# OLDQT=1 runs the calibre build in .dev/flatpak-old (a separate Flatpak installation holding
+# an older Flathub commit, e.g. one with Qt 6.10) instead of the system one.
+if [ -n "${OLDQT:-}" ]; then export FLATPAK_USER_DIR="$ROOT/.dev/flatpak-old"; FP_INST=--user; else FP_INST=; fi
+run() { flatpak run $FP_INST --unshare=network --env=USER=adwaitadev --env=CALIBRE_CONFIG_DIRECTORY="$CFG" "$@"; }
 
 ZIP="$("$ROOT/scripts/build.sh")"
 SHOTS="$DEV/AdwaitaDevShots.zip"; rm -f "$SHOTS"

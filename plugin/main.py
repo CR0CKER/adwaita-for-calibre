@@ -428,13 +428,16 @@ def style_sidebar(gui):
 
 def use_overlay_scrollbars(app, pm):
     """GNOME's scroll bars are overlays that fade out. calibre's own style (a Fusion proxy)
-    supports that through SH_ScrollBar_Transient, but calibre only enables it on macOS.
-    Replace the style with one created with the flag set."""
+    has SH_ScrollBar_Transient, which calibre only enables on macOS: create it with the flag
+    set, so Qt runs its transient state machine, and wrap it in OverlayStyle, which draws the
+    bars (Qt 6.12's Fusion no longer does, see overlay.py)."""
     try:
         from calibre_extensions.progress_indicator import CalibreStyle
     except ImportError:
         return
-    pm.calibre_style = style = CalibreStyle(1)
+    from calibre_plugins.adwaita_for_calibre.scrollbars import OverlayStyle
+    pm.calibre_style = base = CalibreStyle(1)
+    app._adwaita_style = style = OverlayStyle(base)
     app.setStyle(style)
     debug('overlay scroll bars on')
 
@@ -529,6 +532,8 @@ class AdwaitaAction(InterfaceAction):
                 covers.install()
                 from calibre_plugins.adwaita_for_calibre import metadata
                 metadata.install()
+                from calibre_plugins.adwaita_for_calibre import prefsfit
+                prefsfit.install()
             if self.active and prefs()['integrated_titlebar']:
                 from calibre_plugins.adwaita_for_calibre import frameless
                 frameless.prepare(self.gui)

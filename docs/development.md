@@ -13,6 +13,8 @@
 | `plugin/slide.py` | Side panes slide in and out (snapshot overlay over calibre's final layout) |
 | `plugin/shade.py` | Raised-bar shadows over the book area and the tag browser |
 | `plugin/covers.py` | Cover card shadow (grid, details pane), cached |
+| `plugin/scrollbars.py`, `plugin/overlay.py` | GNOME overlay scroll bars: style wrapper and fader (Qt); sizes, colours and timings (pure, unit-tested) |
+| `plugin/prefsfit.py` | Preferences dialog grows to fit a page wider than it (after `Preferences.show_plugin`), up to the screen |
 | `plugin/gridcolors.py` | Cover grid palette in the plugin's view colours (overlay scroll bar thumb, text under covers) |
 | `plugin/bookshelf.py` | Flat Adwaita colours for the bookshelf view |
 | `plugin/layoutmenu.py` | Layout popup as a popover |
@@ -38,9 +40,17 @@
   icons it renders itself (they are recoloured per light/dark). The wrapper catches exceptions,
   so a broken stylesheet leaves calibre's look instead of crashing.
 - **Overlay scroll bars.** calibre's style (a Fusion proxy) supports `SH_ScrollBar_Transient` but
-  only enables it on macOS; the plugin creates `CalibreStyle(1)`. The stylesheet must not style
-  `QScrollBar`, or Qt's stylesheet engine draws them, permanently visible. The thumb is a
-  translucent white pill when the scroll area's palette `Base` is dark and a black one otherwise,
+  only enables it on macOS; the plugin creates `CalibreStyle(1)`, so Qt runs its transient state
+  machine (`State_On` while scrolling, `State_MouseOver` on hover), and wraps it in
+  `scrollbars.OverlayStyle`, which draws the bars. Qt 6.12 (calibre 9.20) removed Fusion's own
+  transient painting (qtbase `997a4378c2`, also picked to 6.10 and 6.11), which left a 14 px
+  classic bar taking layout space. `OverlayStyle` handles only `CC_ScrollBar` and three pixel
+  metrics (extent, `PM_ScrollView_ScrollBarOverlap` so the bar floats, slider minimum); its
+  numbers, from libadwaita's stylesheet and GTK's `gtkscrolledwindow.c`, are in `overlay.py`. A
+  `Fader` child of each bar shows it on a scroll, a range change or the pointer entering the
+  scroll area, holds it 2 s, fades it over 1 s, and widens it while hovered or dragged. The
+  stylesheet must not style `QScrollBar`, or Qt's stylesheet engine draws them, permanently
+  visible. The pill is dark when the scroll area's palette `Base` is light and white otherwise,
   so a view's palette must carry the colour the stylesheet draws: calibre puts its own grid
   colour (dark grey in light mode) into the cover grid's palette, which made the light-mode thumb
   white on white; `gridcolors.py` replaces it after calibre's `GridView.do_set_color`.
@@ -183,7 +193,7 @@ Steps in `scripts/dev/shots/main.py`: `main`, `jobsbutton` (hidden status bar, P
 header's edge), `toggles` (hides/shows panes), `menu`, `menus` (every menu), `grid`, `prefs`,
 `metadata`, `news`, `details` (scrolled book description), `sidetoggle` (header-bar sidebar
 toggles), `covertoggle` (cover-browser toggle), `slide` (pane slide; `SLIDE_MID_MS`, `SLIDE_LIST`), `coverroom` (details cover shadow
-not clipped), `coverzoom` (details cover shown at full size at once, no zoom-in), `gridscroll` (cover grid's overlay scroll bar shows after mouse, touchpad and programmatic scrolling; grid palette matches the drawn colour; again as `gridflip` after `flip`), `mdcheck` (Edit metadata tidy-up; needs a selected book, so run after `main`), `flip` (live light/dark switch), `views`, `closebtn`, `prefcheck`.
+not clipped), `coverzoom` (details cover shown at full size at once, no zoom-in), `gridscroll` (cover grid's overlay scroll bar shows after mouse, touchpad and programmatic scrolling; grid palette matches the drawn colour; again as `gridflip` after `flip`), `prefsfit` (every Preferences page fits: no scroll area on it narrower than its content), `searchheight` (header search field drawn as tall as the view switcher, idle and focused), `switchanim` (switcher thumb slides List → Grid, lands on the button, jumps with *Disable animations*), `winbuttons` (integrated title bar's window buttons 24x24 and centred; smoke's integrated pass), `geomdump` (dev only: every visible widget's geometry in the main window and main dialogs; `OLDQT=1 run.sh` runs a build from `.dev/flatpak-old` to diff Qt versions), `overlaybar` (book list's scroll bar floats, is 3 px idle and 8 px hovered, fades after GTK's 2 s + 1 s, shows when the pointer enters; red on calibre 9.20 without `scrollbars.py`), `mdcheck` (Edit metadata tidy-up; needs a selected book, so run after `main`), `flip` (live light/dark switch), `views`, `closebtn`, `prefcheck`.
 
 **Other calibre setups** (`configs` step, the second pass of `smoke.sh`). It switches calibre live, the
 way its preferences do (`gprefs` + `bars_manager.init_bars()` / `update_bars()` /

@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Scroll bars are GNOME's thin overlay bars again on calibre 9.20 and later. calibre 9.20 ships
+  Qt 6.12, which no longer draws the fading scroll bars the plugin relied on, so they had turned
+  into wide grey bars that took space beside the content. The plugin now draws them itself, as
+  libadwaita does: a thin pill over the content that widens when the pointer is on it and fades
+  out two seconds after scrolling stops.
+- With the integrated title bar, the close button is a round 24 px circle, as in GNOME. It was
+  3 px taller than wide, so it was drawn as an oval.
+- The search field in the header bar is as tall as the view switcher beside it (it was drawn
+  6 px shorter), and its focus ring lies on the field without a gap.
+- Preferences pages no longer cut off their right-hand side. With the plugin's font, six pages
+  (Look & feel, Behavior, Searching, Output options, Metadata plugboards, Metadata download)
+  were wider than the dialog; it now grows to fit the page, up to the width of the screen.
+
+### Changed
+
+- The view switcher's highlight slides to the chosen view instead of jumping, unless calibre's
+  *Disable animations* is on.
+
 ## [0.3.3] - 2026-12-05
 
 ### Fixed

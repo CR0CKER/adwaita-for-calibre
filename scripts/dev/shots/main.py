@@ -40,15 +40,18 @@ class Shots(InterfaceAction):
             ('edges', self.edges), ('details', self.details), ('toggles', self.toggles),
             ('sidetoggle', self.sidetoggle), ('covertoggle', self.covertoggle), ('slide', self.slide),
             ('coverroom', self.coverroom), ('coverzoom', self.coverzoom),
-            ('gridscroll', self.gridscroll), ('mdcheck', self.mdcheck),
+            ('gridscroll', self.gridscroll), ('overlaybar', self.overlaybar), ('mdcheck', self.mdcheck),
             ('reset', self.reset),
             ('menu', self.menu),
             ('menus', self.menus), ('grid', self.grid),
-            ('prefs', self.prefs), ('metadata', self.metadata), ('news', self.news),
+            ('prefs', self.prefs), ('prefsfit', self.prefsfit),
+            ('metadata', self.metadata), ('news', self.news),
             ('flip', self.flip), ('gridflip', self.gridscroll),
             ('views', self.views), ('closebtn', self.closebtn),
-            ('prefcheck', self.prefcheck), ('outline', self.outline), ('configs', self.configs),
-            ('headerdump', self.headerdump),
+            ('prefcheck', self.prefcheck), ('outline', self.outline), ('winbuttons', self.winbuttons),
+            ('searchheight', self.searchheight), ('switchanim', self.switchanim),
+            ('configs', self.configs),
+            ('headerdump', self.headerdump), ('geomdump', self.geomdump),
             ('quit', self.quit),
         ]
         QTimer.singleShot(int(os.environ.get('ADWAITA_SHOT_DELAY', '5000')), self.next)
@@ -408,6 +411,104 @@ class Shots(InterfaceAction):
                 sample(0)
             self.later(1500, go)
         self.later(1000, run_kind)
+
+    def overlaybar(self):
+        # GNOME's overlay scroll bar on the book list (plugin/scrollbars.py; Qt 6.12's Fusion no
+        # longer draws transient bars, so without the plugin's drawing it is a 14 px classic bar
+        # that takes layout space). Floats over the list, thin (3 px, 4 px from the edge) after a
+        # scroll, 8 px while hovered, gone after GTK's hold + fade, back when the pointer enters.
+        # Widths are measured from a grab with the bar minus one without it, in logical px; they
+        # include libadwaita's 1 px outline ring on both sides of the slider (3 + 2, 8 + 2).
+        from calibre_plugins.adwaita_for_calibre import overlay
+        from qt.core import QEvent, QHoverEvent, QPointF, QRect, Qt
+        gui = self.gui
+        gui.library_view.alternate_views.show_view(None)
+        gui.resize(gui.width(), 620)
+        v = gui.library_view
+        sb = v.verticalScrollBar()
+
+        def bar_rect():
+            r = sb.geometry()
+            r.moveTopLeft(sb.parentWidget().mapTo(gui, r.topLeft()))
+            return r
+
+        def drawn():
+            """(columns, right margin) of what the bar paints, logical px; (0, None) if nothing."""
+            if not sb.isVisible():
+                return 0, None
+            r = bar_rect()
+            a = gui.grab(r).toImage()
+            sb.hide()
+            b = gui.grab(r).toImage()
+            sb.show()
+            dpr = a.devicePixelRatio() or 1
+            cols = [x for x in range(a.width())
+                    if any(a.pixel(x, y) != b.pixel(x, y) for y in range(a.height()))]
+            if not cols:
+                return 0, None
+            return (cols[-1] - cols[0] + 1) / dpr, (a.width() - 1 - cols[-1]) / dpr
+
+        def crop(name):
+            r = bar_rect().adjusted(-40, 0, 0, 0)
+            r.setHeight(min(r.height(), 260))
+            pm = gui.grab(r)
+            path = os.path.join(self.dir, f'{self.tag}-overlaybar-{name}.png')
+            pm.scaled(pm.width() * 2, pm.height() * 2).save(path)
+
+        vp = v.viewport()
+        bar_in_v = QRect(sb.parentWidget().mapTo(v, sb.geometry().topLeft()), sb.size())
+        self.check(sb.maximum() > 0, f'overlaybar: book list scrolls (max {sb.maximum()})')
+        self.check(bar_in_v.intersects(vp.geometry()),
+                   f'overlaybar: bar {bar_in_v.getRect()} floats over the list {vp.geometry().getRect()}')
+        self.check(sb.width() == overlay.EXTENT, f'overlaybar: hit area {sb.width()} px')
+
+        def hover(on):
+            sb.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, on)
+            pos = QPointF(sb.width() / 2, sb.height() / 2)
+            if on:
+                sb.setValue(sb.maximum() // 2)  # slider under pos
+            t = QEvent.Type.HoverEnter if on else QEvent.Type.HoverLeave
+            QApplication.sendEvent(sb, QHoverEvent(t, pos, pos, QPointF(-1, -1)))
+            if on:
+                QApplication.sendEvent(sb, QHoverEvent(QEvent.Type.HoverMove, pos, pos, pos))
+            sb.update()
+
+        def idle():
+            w, m = drawn()
+            print(f'OVERLAYBAR idle width={w} margin={m}', flush=True)
+            crop('idle')
+            self.check(w is not None and abs(w - 5) <= 1,
+                       f'overlaybar: idle slider {w} px wide with its ring (3 + 2)')
+            self.check(m is not None and abs(m - 3) <= 1,
+                       f'overlaybar: idle ring {m} px from the edge (4 - 1)')
+            hover(True)
+            self.later(500, hovered)
+
+        def hovered():
+            w, m = drawn()
+            print(f'OVERLAYBAR hover width={w} margin={m}', flush=True)
+            crop('hover')
+            self.check(w is not None and abs(w - 10) <= 1,
+                       f'overlaybar: hovered bar {w} px wide with its ring (8 + 2)')
+            hover(False)
+            self.later(overlay.HOLD_MS + overlay.FADE_MS + 700, faded)
+
+        def faded():
+            w, _ = drawn()
+            print(f'OVERLAYBAR faded width={w}', flush=True)
+            gone = overlay.HOLD_MS + overlay.FADE_MS
+            self.check(w == 0, f'overlaybar: bar gone {gone} ms after the last activity (drew {w} px)')
+            QApplication.sendEvent(v, QEvent(QEvent.Type.Enter))
+            self.later(500, entered)
+
+        def entered():
+            w, _ = drawn()
+            print(f'OVERLAYBAR pointer-enter width={w}', flush=True)
+            self.check(w > 0, 'overlaybar: bar shows when the pointer enters the list')
+            self.later(300, self.next)
+
+        sb.setValue(sb.maximum() // 3)
+        self.later(500, idle)
 
     def coverzoom(self):
         # The details cover appears at its final size: no zoom-in from 0x0 on a new book or a
@@ -927,6 +1028,38 @@ class Shots(InterfaceAction):
         self.later(2500, run)
         self.gui.iactions['Edit Metadata'].edit_metadata(False)
 
+    def prefsfit(self):
+        # Every Preferences page fits its content: no scroll area on the page is narrower than
+        # what it holds (plugin/prefsfit.py widens the dialog), unless the dialog already fills
+        # the screen. Pages open one after another in one dialog, as a user would click them.
+        from calibre.customize.ui import preferences_plugins
+        from calibre.gui2.preferences.main import Preferences
+        from calibre_plugins.adwaita_for_calibre import prefsfit
+        d = Preferences(self.gui)
+        d.resize(930, 700)  # calibre's size in the dev profile, before any page grew it
+        d.show()
+        plugins = list(preferences_plugins())
+
+        def page(i=0):
+            if i == len(plugins):
+                d.hide()
+                self.next()
+                return
+            d.show_plugin(plugins[i])
+            self.later(700, lambda: measure(i))
+
+        def measure(i):
+            name = plugins[i].gui_name
+            over = prefsfit.overflow(d.scroll_area)
+            avail = d.screen().availableGeometry().width() - prefsfit.SCREEN_MARGIN
+            print(f'PREFSFIT {name!r} overflow {over} dialog {d.width()} (limit {avail})', flush=True)
+            self.check(over <= 0 or d.width() >= avail,
+                       f'prefsfit: {name} fits ({over} px over, dialog {d.width()} px)')
+            if name == 'Look & feel':
+                self.save(d, 'prefsfit-lookfeel')
+            page(i + 1)
+        self.later(1000, page)
+
     def metadata(self):
         self.modal('metadata', lambda: self.gui.iactions['Edit Metadata'].edit_metadata(False))
 
@@ -1013,6 +1146,118 @@ class Shots(InterfaceAction):
         except AbortCommit:
             self.check(False, 'toolbar saves without Preferences (it is in the main menu)')
         self.later(300, self.next)
+
+    def switchanim(self):
+        # The view switcher's raised toggle slides to the checked view (headerbar.SwitcherThumb,
+        # txtbench's 200 ms ease-out), lands on its button, and jumps when calibre's "Disable
+        # animations" is on.
+        from calibre.gui2 import config
+        from qt.core import QFrame, QSize, QWidget
+        sw = self.gui.search_bar.findChild(QWidget, 'adwaita_view_switcher')
+        thumb = sw.findChild(QFrame, 'adwaita_view_thumb') if sw is not None else None
+        self.check(thumb is not None, 'switchanim: switcher has a thumb')
+        if thumb is None:
+            self.next()
+            return
+        bs = sw._adwaita_buttons
+        lst, grid = bs[None], bs['grid']
+        self.check(thumb.geometry() == lst.geometry(),
+                   f'switchanim: thumb on List at start {thumb.geometry().getRect()}')
+        was = config['disable_animations']
+        config['disable_animations'] = False
+        grid.click()
+
+        def mid():
+            x = thumb.x()
+            print(f'SWITCHANIM mid x={x} list={lst.x()} grid={grid.x()}', flush=True)
+            self.check(lst.x() < x < grid.x(), f'switchanim: thumb between List and Grid mid-slide (x {x})')
+            self.later(400, landed)
+
+        def landed():
+            self.check(thumb.geometry() == grid.geometry(),
+                       f'switchanim: thumb lands on Grid {thumb.geometry().getRect()}')
+            from qt.core import QPoint, QRect
+            pm = self.gui.grab(QRect(sw.mapTo(self.gui, QPoint(-6, -6)), sw.size() + QSize(12, 12)))
+            path = os.path.join(self.dir, f'{self.tag}-switchanim.png')
+            pm.scaled(pm.width() * 3, pm.height() * 3).save(path)
+            config['disable_animations'] = True
+            lst.click()
+            self.later(20, instant)
+
+        def instant():
+            self.check(thumb.geometry() == lst.geometry(),
+                       f'switchanim: thumb jumps to List with animations off {thumb.geometry().getRect()}')
+            config['disable_animations'] = was
+            self.later(300, self.next)
+        self.later(60, mid)
+
+    def searchheight(self):
+        # The header's search field is drawn as tall as the view switcher (both 33 px boxes; the
+        # field's background used to stop 3 px inside), unfocused and with the focus ring.
+        from qt.core import QPoint, QRect, QSize, QWidget
+        gui = self.gui
+        hb = gui.search_bar
+        search = gui.search
+        sw = hb.findChild(QWidget, 'adwaita_view_switcher')
+
+        def painted(w):
+            """Top and bottom row the widget paints over the header, logical px in hb."""
+            img = hb.grab().toImage()
+            dpr = img.devicePixelRatio() or 1
+            p = w.mapTo(hb, QPoint(0, 0))
+            x = int((p.x() + w.width() // 2) * dpr)
+            bg = img.pixel(x, int(2 * dpr))
+            ys = [y for y in range(img.height()) if img.pixel(x, y) != bg]
+            return (ys[0] / dpr, (ys[-1] + 1) / dpr) if ys else (None, None)
+
+        def measure(tag):
+            a, b = painted(sw), painted(search)
+            print(f'SEARCHHEIGHT {tag} switcher {a} search {b}', flush=True)
+            self.check(None not in a and a == b,
+                       f'searchheight: {tag} field {b} drawn like the switcher {a}')
+
+        self.check(sw is not None, 'searchheight: header has the view switcher')
+        if sw is None:
+            self.next()
+            return
+        measure('idle')
+        search.setFocus()
+
+        def focused():
+            measure('focused')
+            pm = hb.grab(QRect(search.mapTo(hb, QPoint(-8, -8)), search.size() + QSize(16, 16)))
+            path = os.path.join(self.dir, f'{self.tag}-searchfocus.png')
+            pm.scaled(pm.width() * 3, pm.height() * 3).save(path)
+            gui.library_view.setFocus()
+            self.later(300, self.next)
+        self.later(500, focused)
+
+    def winbuttons(self):
+        # Integrated title bar: window buttons are libadwaita's 24 px circles, square (the QSS
+        # radius makes any other box an oval) and centred on the header bar.
+        from qt.core import QPoint, QToolButton
+        hb = self.gui.search_bar
+        bs = [b for b in self.gui.findChildren(QToolButton, 'adwaita_window_button') if b.isVisible()]
+        self.check(bool(bs), 'winbuttons: integrated title bar has window buttons')
+        for b in bs:
+            y = b.mapTo(hb, QPoint(0, 0)).y()
+            off = (y + b.height() / 2) - hb.height() / 2
+            print(f'WINBUTTONS {b.toolTip()} {b.width()}x{b.height()} centre offset {off}', flush=True)
+            self.check(b.width() == b.height() == 24,
+                       f'winbuttons: {b.toolTip()} is {b.width()}x{b.height()} (24x24)')
+            self.check(abs(off) <= 1, f'winbuttons: {b.toolTip()} centred on the header ({off:+.1f} px)')
+        self.save_crop_window_buttons(bs)
+        self.next()
+
+    def save_crop_window_buttons(self, bs):
+        from qt.core import QPoint, QRect
+        if not bs:
+            return
+        last = bs[-1]
+        end = last.mapTo(self.gui, QPoint(last.width(), last.height()))
+        r = QRect(bs[0].mapTo(self.gui, QPoint(0, 0)), end)
+        pm = self.gui.grab(r.adjusted(-60, -12, 12, 12))
+        pm.scaled(pm.width() * 3, pm.height() * 3).save(os.path.join(self.dir, f'{self.tag}-winbuttons.png'))
 
     def closebtn(self):
         # Click the integrated title bar's close button the way a user would.
@@ -1387,6 +1632,69 @@ class Shots(InterfaceAction):
             else:
                 self.later(settle, measure)
         run()
+
+    def geomdump(self):
+        """Every visible widget's class, name, place and size in the main window and the main
+        dialogs, one GEOM line each (dev only: diff two Qt versions, e.g. OLDQT=1 run.sh)."""
+        from qt.core import QPoint, QWidget
+
+        def dump(ctx, root):
+            for w in [root] + root.findChildren(QWidget):
+                if not w.isVisible() or w.window() is not root.window():
+                    continue
+                p = w.mapTo(root.window(), QPoint(0, 0))
+                path = []
+                x = w
+                while x is not None and x is not root.window():
+                    path.append(type(x).__name__ + (('#' + x.objectName()) if x.objectName() else ''))
+                    x = x.parentWidget()
+                h = w.sizeHint()
+                print(f'GEOM {ctx} {"/".join(reversed(path[-6:] if len(path) > 6 else path))} '
+                      f'@{p.x()},{p.y()} {w.width()}x{w.height()} hint{h.width()}x{h.height()}', flush=True)
+
+        dump('main', self.gui)
+        from calibre.gui2.preferences.main import Preferences
+        d = Preferences(self.gui)
+        d.show()
+
+        def lookfeel():
+            dump('prefs', d)
+            from calibre.customize.ui import preferences_plugins
+            for p in preferences_plugins():
+                if p.gui_name == 'Look & feel':
+                    d.show_plugin(p)
+                    break
+            self.later(1500, after_lf)
+
+        def after_lf():
+            dump('lookfeel', d)
+            self.save(d, 'geom-lookfeel')
+            d.hide()
+            self.later(500, md)
+
+        def md():
+            def grab():
+                w = QApplication.activeModalWidget()
+                if w is not None:
+                    dump('metadata', w)
+                    self.save(w, 'geom-metadata')
+                    w.reject()
+                self.later(800, news)
+            self.later(3000, grab)
+            self.gui.iactions['Edit Metadata'].edit_metadata(False)
+
+        def news():
+            def grab():
+                w = QApplication.activeModalWidget()
+                if w is not None:
+                    dump('news', w)
+                    self.save(w, 'geom-news')
+                    w.reject()
+                self.later(500, self.next)
+            self.later(3000, grab)
+            self.gui.iactions['Fetch News'].scheduler.show_dialog()
+
+        self.later(1500, lookfeel)
 
     def headerdump(self):
         """Every item of the header bar's layout: geometry, size hints and policy, plus each main
