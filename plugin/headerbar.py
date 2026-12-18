@@ -390,7 +390,68 @@ def view_switcher(gui, parent, image_dir):
     av.stack.currentChanged.connect(sync)
     sync()
     box._adwaita_buttons = buttons
+    box._adwaita_thumb = SwitcherThumb(box, group)
     return box
+
+
+THUMB_MS = 200  # txtbench's mode switch: 0.2 s, cubic-bezier(0.33, 1, 0.68, 1) = ease-out cubic
+
+
+class SwitcherThumb(QFrame):
+    """The raised toggle of the view switcher as one widget behind the buttons, which slides to
+    the checked one (as txtbench's mode switch) instead of the highlight jumping. It snaps
+    without sliding on layout changes, before the switcher is shown, and when calibre's
+    *Disable animations* is on."""
+
+    def __init__(self, box, group):
+        from qt.core import QEasingCurve, QEvent, QPropertyAnimation
+        super().__init__(box)
+        self._resize_events = (QEvent.Type.Resize, QEvent.Type.LayoutRequest, QEvent.Type.Show)
+        self.setObjectName('adwaita_view_thumb')
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.group = group
+        self.anim = QPropertyAnimation(self, b'pos', self)
+        self.anim.setDuration(THUMB_MS)
+        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.lower()
+        group.buttonToggled.connect(self._toggled)
+        box.installEventFilter(self)
+        self.snap()
+
+    def target(self):
+        b = self.group.checkedButton()
+        return None if b is None else b.geometry()
+
+    def snap(self):
+        r = self.target()
+        if r is None:
+            self.hide()
+            return
+        self.anim.stop()
+        self.setGeometry(r)
+        self.show()
+        self.lower()
+
+    def _toggled(self, button, checked):
+        if not checked:
+            return
+        from calibre_plugins.adwaita_for_calibre.slide import _animations_enabled
+        r = self.target()
+        if r is None or not self.isVisible() or not self.parentWidget().isVisible() \
+                or not _animations_enabled():
+            self.snap()
+            return
+        self.anim.stop()
+        self.resize(r.size())
+        self.anim.setStartValue(self.pos())
+        self.anim.setEndValue(r.topLeft())
+        self.anim.start()
+
+    def eventFilter(self, obj, ev):
+        if ev.type() in self._resize_events:
+            from qt.core import QTimer
+            QTimer.singleShot(0, self.snap)  # after the layout has placed the buttons
+        return False
 
 
 def switch_view(gui, key):

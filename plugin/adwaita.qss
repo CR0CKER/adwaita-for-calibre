@@ -192,6 +192,15 @@ TagBrowserBar QToolButton[popupMode="2"]::menu-indicator {
     padding: 5px 9px;
 }
 
+/* The header's search field: as tall as the view switcher beside it (33 px). Its background
+   runs under the transparent focus-ring border, and the -1 px margin takes back the 1 px Qt's
+   stylesheet engine leaves around an editable combo box. The focus ring lies over the
+   background, as libadwaita's does. */
+#search_bar QComboBox#search {
+    background-clip: border;
+    margin: -1px 0;
+}
+
 /* libadwaita window controls: 24 px circles. */
 #search_bar QToolButton#adwaita_window_button {
     background: @button_bg@;
@@ -224,8 +233,15 @@ TagBrowserBar QToolButton[popupMode="2"]::menu-indicator {
     background: @hover@;
 }
 
+/* The checked toggle's raised background is a separate widget that slides between the
+   buttons (headerbar.SwitcherThumb); the button itself stays transparent. */
 #search_bar QToolButton#adwaita_view_toggle:checked {
+    background: transparent;
+}
+
+#adwaita_view_thumb {
     background: @active_toggle@;
+    border-radius: 6px;
 }
 
 #adwaita_headerbar_gap {

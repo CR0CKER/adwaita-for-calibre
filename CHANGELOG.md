@@ -15,6 +15,13 @@ All notable changes to this project are documented here. The format follows
   out two seconds after scrolling stops.
 - With the integrated title bar, the close button is a round 24 px circle, as in GNOME. It was
   3 px taller than wide, so it was drawn as an oval.
+- The search field in the header bar is as tall as the view switcher beside it (it was drawn
+  6 px shorter), and its focus ring lies on the field without a gap.
+
+### Changed
+
+- The view switcher's highlight slides to the chosen view instead of jumping, unless calibre's
+  *Disable animations* is on.
 
 ## [0.3.3] - 2026-12-05
 

@@ -48,6 +48,7 @@ class Shots(InterfaceAction):
             ('flip', self.flip), ('gridflip', self.gridscroll),
             ('views', self.views), ('closebtn', self.closebtn),
             ('prefcheck', self.prefcheck), ('outline', self.outline), ('winbuttons', self.winbuttons),
+            ('searchheight', self.searchheight), ('switchanim', self.switchanim),
             ('configs', self.configs),
             ('headerdump', self.headerdump), ('geomdump', self.geomdump),
             ('quit', self.quit),
@@ -1112,6 +1113,91 @@ class Shots(InterfaceAction):
         except AbortCommit:
             self.check(False, 'toolbar saves without Preferences (it is in the main menu)')
         self.later(300, self.next)
+
+    def switchanim(self):
+        # The view switcher's raised toggle slides to the checked view (headerbar.SwitcherThumb,
+        # txtbench's 200 ms ease-out), lands on its button, and jumps when calibre's "Disable
+        # animations" is on.
+        from calibre.gui2 import config
+        from qt.core import QFrame, QSize, QWidget
+        sw = self.gui.search_bar.findChild(QWidget, 'adwaita_view_switcher')
+        thumb = sw.findChild(QFrame, 'adwaita_view_thumb') if sw is not None else None
+        self.check(thumb is not None, 'switchanim: switcher has a thumb')
+        if thumb is None:
+            self.next()
+            return
+        bs = sw._adwaita_buttons
+        lst, grid = bs[None], bs['grid']
+        self.check(thumb.geometry() == lst.geometry(),
+                   f'switchanim: thumb on List at start {thumb.geometry().getRect()}')
+        was = config['disable_animations']
+        config['disable_animations'] = False
+        grid.click()
+
+        def mid():
+            x = thumb.x()
+            print(f'SWITCHANIM mid x={x} list={lst.x()} grid={grid.x()}', flush=True)
+            self.check(lst.x() < x < grid.x(), f'switchanim: thumb between List and Grid mid-slide (x {x})')
+            self.later(400, landed)
+
+        def landed():
+            self.check(thumb.geometry() == grid.geometry(),
+                       f'switchanim: thumb lands on Grid {thumb.geometry().getRect()}')
+            from qt.core import QPoint, QRect
+            pm = self.gui.grab(QRect(sw.mapTo(self.gui, QPoint(-6, -6)), sw.size() + QSize(12, 12)))
+            path = os.path.join(self.dir, f'{self.tag}-switchanim.png')
+            pm.scaled(pm.width() * 3, pm.height() * 3).save(path)
+            config['disable_animations'] = True
+            lst.click()
+            self.later(20, instant)
+
+        def instant():
+            self.check(thumb.geometry() == lst.geometry(),
+                       f'switchanim: thumb jumps to List with animations off {thumb.geometry().getRect()}')
+            config['disable_animations'] = was
+            self.later(300, self.next)
+        self.later(60, mid)
+
+    def searchheight(self):
+        # The header's search field is drawn as tall as the view switcher (both 33 px boxes; the
+        # field's background used to stop 3 px inside), unfocused and with the focus ring.
+        from qt.core import QPoint, QRect, QSize, QWidget
+        gui = self.gui
+        hb = gui.search_bar
+        search = gui.search
+        sw = hb.findChild(QWidget, 'adwaita_view_switcher')
+
+        def painted(w):
+            """Top and bottom row the widget paints over the header, logical px in hb."""
+            img = hb.grab().toImage()
+            dpr = img.devicePixelRatio() or 1
+            p = w.mapTo(hb, QPoint(0, 0))
+            x = int((p.x() + w.width() // 2) * dpr)
+            bg = img.pixel(x, int(2 * dpr))
+            ys = [y for y in range(img.height()) if img.pixel(x, y) != bg]
+            return (ys[0] / dpr, (ys[-1] + 1) / dpr) if ys else (None, None)
+
+        def measure(tag):
+            a, b = painted(sw), painted(search)
+            print(f'SEARCHHEIGHT {tag} switcher {a} search {b}', flush=True)
+            self.check(None not in a and a == b,
+                       f'searchheight: {tag} field {b} drawn like the switcher {a}')
+
+        self.check(sw is not None, 'searchheight: header has the view switcher')
+        if sw is None:
+            self.next()
+            return
+        measure('idle')
+        search.setFocus()
+
+        def focused():
+            measure('focused')
+            pm = hb.grab(QRect(search.mapTo(hb, QPoint(-8, -8)), search.size() + QSize(16, 16)))
+            path = os.path.join(self.dir, f'{self.tag}-searchfocus.png')
+            pm.scaled(pm.width() * 3, pm.height() * 3).save(path)
+            gui.library_view.setFocus()
+            self.later(300, self.next)
+        self.later(500, focused)
 
     def winbuttons(self):
         # Integrated title bar: window buttons are libadwaita's 24 px circles, square (the QSS
