@@ -47,8 +47,9 @@ class Shots(InterfaceAction):
             ('prefs', self.prefs), ('metadata', self.metadata), ('news', self.news),
             ('flip', self.flip), ('gridflip', self.gridscroll),
             ('views', self.views), ('closebtn', self.closebtn),
-            ('prefcheck', self.prefcheck), ('outline', self.outline), ('configs', self.configs),
-            ('headerdump', self.headerdump),
+            ('prefcheck', self.prefcheck), ('outline', self.outline), ('winbuttons', self.winbuttons),
+            ('configs', self.configs),
+            ('headerdump', self.headerdump), ('geomdump', self.geomdump),
             ('quit', self.quit),
         ]
         QTimer.singleShot(int(os.environ.get('ADWAITA_SHOT_DELAY', '5000')), self.next)
@@ -439,7 +440,8 @@ class Shots(InterfaceAction):
             b = gui.grab(r).toImage()
             sb.show()
             dpr = a.devicePixelRatio() or 1
-            cols = [x for x in range(a.width()) if any(a.pixel(x, y) != b.pixel(x, y) for y in range(a.height()))]
+            cols = [x for x in range(a.width())
+                    if any(a.pixel(x, y) != b.pixel(x, y) for y in range(a.height()))]
             if not cols:
                 return 0, None
             return (cols[-1] - cols[0] + 1) / dpr, (a.width() - 1 - cols[-1]) / dpr
@@ -448,7 +450,8 @@ class Shots(InterfaceAction):
             r = bar_rect().adjusted(-40, 0, 0, 0)
             r.setHeight(min(r.height(), 260))
             pm = gui.grab(r)
-            pm.scaled(pm.width() * 2, pm.height() * 2).save(os.path.join(self.dir, f'{self.tag}-overlaybar-{name}.png'))
+            path = os.path.join(self.dir, f'{self.tag}-overlaybar-{name}.png')
+            pm.scaled(pm.width() * 2, pm.height() * 2).save(path)
 
         vp = v.viewport()
         bar_in_v = QRect(sb.parentWidget().mapTo(v, sb.geometry().topLeft()), sb.size())
@@ -472,8 +475,10 @@ class Shots(InterfaceAction):
             w, m = drawn()
             print(f'OVERLAYBAR idle width={w} margin={m}', flush=True)
             crop('idle')
-            self.check(w is not None and abs(w - 5) <= 1, f'overlaybar: idle slider {w} px wide with its ring (3 + 2)')
-            self.check(m is not None and abs(m - 3) <= 1, f'overlaybar: idle ring {m} px from the edge (4 - 1)')
+            self.check(w is not None and abs(w - 5) <= 1,
+                       f'overlaybar: idle slider {w} px wide with its ring (3 + 2)')
+            self.check(m is not None and abs(m - 3) <= 1,
+                       f'overlaybar: idle ring {m} px from the edge (4 - 1)')
             hover(True)
             self.later(500, hovered)
 
@@ -481,14 +486,16 @@ class Shots(InterfaceAction):
             w, m = drawn()
             print(f'OVERLAYBAR hover width={w} margin={m}', flush=True)
             crop('hover')
-            self.check(w is not None and abs(w - 10) <= 1, f'overlaybar: hovered bar {w} px wide with its ring (8 + 2)')
+            self.check(w is not None and abs(w - 10) <= 1,
+                       f'overlaybar: hovered bar {w} px wide with its ring (8 + 2)')
             hover(False)
             self.later(overlay.HOLD_MS + overlay.FADE_MS + 700, faded)
 
         def faded():
             w, _ = drawn()
             print(f'OVERLAYBAR faded width={w}', flush=True)
-            self.check(w == 0, f'overlaybar: bar gone {overlay.HOLD_MS + overlay.FADE_MS} ms after the last activity (drew {w} px)')
+            gone = overlay.HOLD_MS + overlay.FADE_MS
+            self.check(w == 0, f'overlaybar: bar gone {gone} ms after the last activity (drew {w} px)')
             QApplication.sendEvent(v, QEvent(QEvent.Type.Enter))
             self.later(500, entered)
 
@@ -1106,6 +1113,33 @@ class Shots(InterfaceAction):
             self.check(False, 'toolbar saves without Preferences (it is in the main menu)')
         self.later(300, self.next)
 
+    def winbuttons(self):
+        # Integrated title bar: window buttons are libadwaita's 24 px circles, square (the QSS
+        # radius makes any other box an oval) and centred on the header bar.
+        from qt.core import QPoint, QToolButton
+        hb = self.gui.search_bar
+        bs = [b for b in self.gui.findChildren(QToolButton, 'adwaita_window_button') if b.isVisible()]
+        self.check(bool(bs), 'winbuttons: integrated title bar has window buttons')
+        for b in bs:
+            y = b.mapTo(hb, QPoint(0, 0)).y()
+            off = (y + b.height() / 2) - hb.height() / 2
+            print(f'WINBUTTONS {b.toolTip()} {b.width()}x{b.height()} centre offset {off}', flush=True)
+            self.check(b.width() == b.height() == 24,
+                       f'winbuttons: {b.toolTip()} is {b.width()}x{b.height()} (24x24)')
+            self.check(abs(off) <= 1, f'winbuttons: {b.toolTip()} centred on the header ({off:+.1f} px)')
+        self.save_crop_window_buttons(bs)
+        self.next()
+
+    def save_crop_window_buttons(self, bs):
+        from qt.core import QPoint, QRect
+        if not bs:
+            return
+        last = bs[-1]
+        end = last.mapTo(self.gui, QPoint(last.width(), last.height()))
+        r = QRect(bs[0].mapTo(self.gui, QPoint(0, 0)), end)
+        pm = self.gui.grab(r.adjusted(-60, -12, 12, 12))
+        pm.scaled(pm.width() * 3, pm.height() * 3).save(os.path.join(self.dir, f'{self.tag}-winbuttons.png'))
+
     def closebtn(self):
         # Click the integrated title bar's close button the way a user would.
         from qt.core import QToolButton
@@ -1479,6 +1513,69 @@ class Shots(InterfaceAction):
             else:
                 self.later(settle, measure)
         run()
+
+    def geomdump(self):
+        """Every visible widget's class, name, place and size in the main window and the main
+        dialogs, one GEOM line each (dev only: diff two Qt versions, e.g. OLDQT=1 run.sh)."""
+        from qt.core import QPoint, QWidget
+
+        def dump(ctx, root):
+            for w in [root] + root.findChildren(QWidget):
+                if not w.isVisible() or w.window() is not root.window():
+                    continue
+                p = w.mapTo(root.window(), QPoint(0, 0))
+                path = []
+                x = w
+                while x is not None and x is not root.window():
+                    path.append(type(x).__name__ + (('#' + x.objectName()) if x.objectName() else ''))
+                    x = x.parentWidget()
+                h = w.sizeHint()
+                print(f'GEOM {ctx} {"/".join(reversed(path[-6:] if len(path) > 6 else path))} '
+                      f'@{p.x()},{p.y()} {w.width()}x{w.height()} hint{h.width()}x{h.height()}', flush=True)
+
+        dump('main', self.gui)
+        from calibre.gui2.preferences.main import Preferences
+        d = Preferences(self.gui)
+        d.show()
+
+        def lookfeel():
+            dump('prefs', d)
+            from calibre.customize.ui import preferences_plugins
+            for p in preferences_plugins():
+                if p.gui_name == 'Look & feel':
+                    d.show_plugin(p)
+                    break
+            self.later(1500, after_lf)
+
+        def after_lf():
+            dump('lookfeel', d)
+            self.save(d, 'geom-lookfeel')
+            d.hide()
+            self.later(500, md)
+
+        def md():
+            def grab():
+                w = QApplication.activeModalWidget()
+                if w is not None:
+                    dump('metadata', w)
+                    self.save(w, 'geom-metadata')
+                    w.reject()
+                self.later(800, news)
+            self.later(3000, grab)
+            self.gui.iactions['Edit Metadata'].edit_metadata(False)
+
+        def news():
+            def grab():
+                w = QApplication.activeModalWidget()
+                if w is not None:
+                    dump('news', w)
+                    self.save(w, 'geom-news')
+                    w.reject()
+                self.later(500, self.next)
+            self.later(3000, grab)
+            self.gui.iactions['Fetch News'].scheduler.show_dialog()
+
+        self.later(1500, lookfeel)
 
     def headerdump(self):
         """Every item of the header bar's layout: geometry, size hints and policy, plus each main

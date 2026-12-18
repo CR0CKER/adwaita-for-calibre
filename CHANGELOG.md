@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
   into wide grey bars that took space beside the content. The plugin now draws them itself, as
   libadwaita does: a thin pill over the content that widens when the pointer is on it and fades
   out two seconds after scrolling stops.
+- With the integrated title bar, the close button is a round 24 px circle, as in GNOME. It was
+  3 px taller than wide, so it was drawn as an oval.
 
 ## [0.3.3] - 2026-12-05
 

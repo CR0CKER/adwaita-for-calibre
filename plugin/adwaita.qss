@@ -197,9 +197,6 @@ TagBrowserBar QToolButton[popupMode="2"]::menu-indicator {
     background: @button_bg@;
     border-radius: 12px;
     padding: 4px;
-    margin-left: 6px;
-    min-width: 16px;
-    min-height: 16px;
 }
 
 #search_bar QToolButton#adwaita_window_button:hover {

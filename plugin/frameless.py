@@ -34,6 +34,7 @@ from qt.core import (
 
 SHADOW = 16          # transparent margin for the shadow and the resize grip, logical px
 RADIUS = 15          # libadwaita --window-radius
+WINDOW_BUTTON = 24    # libadwaita window control circle
 CORNER = 20          # along an edge, this close to a corner resizes diagonally
 OUTLINE = (255, 255, 255, 0.07)  # libadwaita window.csd: outline 1px, offset -1px
 RING = (0, 0, 0, 0.05)           # libadwaita window.csd: box-shadow 0 0 0 1px
@@ -401,9 +402,12 @@ def window_buttons(gui, header_layout, frame, image_dir):
         b.setObjectName('adwaita_window_button')
         tracked_icon(b, f'{icon_name}.svg')  # recoloured on live light/dark switches
         b.setIconSize(QSize(16, 16))
+        # libadwaita's 24 px circle: QToolButton's size hint is 27 px tall, which drew an oval.
+        b.setFixedSize(WINDOW_BUTTON, WINDOW_BUTTON)
         b.setAutoRaise(True)
         b.setToolTip(n.capitalize())
         b.clicked.connect(fn)
+        header_layout.addSpacing(6)
         header_layout.addWidget(b)
 
 
