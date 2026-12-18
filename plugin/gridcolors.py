@@ -5,9 +5,9 @@ Window, plus a text colour picked by whether that colour is dark. Its light-mode
 grey (#505050). The plugin's stylesheet paints the grid in libadwaita's view colour instead, but
 the palette kept calibre's grey, and Qt reads the palette, not the stylesheet:
 
-- the overlay scroll bar's thumb is a translucent white pill on a "dark" Base and a black one
-  otherwise (Fusion's transient scroll bar), so in light mode it was white on white: no scroll
-  bar at all (the grid's bar takes Base from the view, `QStyleHelper::backgroundColor`);
+- the overlay scroll bar's thumb is a translucent white pill on a "dark" Base and a dark one
+  otherwise (scrollbars.py, before that Fusion's transient scroll bar), so in light mode it was
+  white on white: no scroll bar at all;
 - the text under covers and the delegate's highlight colour came from the dark palette.
 
 A background texture (calibre's Look & feel -> Cover grid) stays calibre's: it paints the texture

@@ -719,9 +719,9 @@ QTableCornerButton::section {
 }
 
 /* ---------- Scroll bars ----------
- * Not styled here on purpose: the plugin switches calibre's style to transient (overlay)
- * scroll bars, which Qt's Fusion style draws thin and fades out like GNOME's. Any QScrollBar
- * rule would make Qt's stylesheet engine draw them instead, permanently visible. */
+ * Not styled here on purpose: scrollbars.py draws GNOME's overlay scroll bars in a style
+ * wrapper, thin and fading out. Any QScrollBar rule would make Qt's stylesheet engine draw
+ * them instead, permanently visible. */
 
 QAbstractScrollArea::corner {
     background: transparent;

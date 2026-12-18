@@ -40,7 +40,7 @@ class Shots(InterfaceAction):
             ('edges', self.edges), ('details', self.details), ('toggles', self.toggles),
             ('sidetoggle', self.sidetoggle), ('covertoggle', self.covertoggle), ('slide', self.slide),
             ('coverroom', self.coverroom), ('coverzoom', self.coverzoom),
-            ('gridscroll', self.gridscroll), ('mdcheck', self.mdcheck),
+            ('gridscroll', self.gridscroll), ('overlaybar', self.overlaybar), ('mdcheck', self.mdcheck),
             ('reset', self.reset),
             ('menu', self.menu),
             ('menus', self.menus), ('grid', self.grid),
@@ -408,6 +408,98 @@ class Shots(InterfaceAction):
                 sample(0)
             self.later(1500, go)
         self.later(1000, run_kind)
+
+    def overlaybar(self):
+        # GNOME's overlay scroll bar on the book list (plugin/scrollbars.py; Qt 6.12's Fusion no
+        # longer draws transient bars, so without the plugin's drawing it is a 14 px classic bar
+        # that takes layout space). Floats over the list, thin (3 px, 4 px from the edge) after a
+        # scroll, 8 px while hovered, gone after GTK's hold + fade, back when the pointer enters.
+        # Widths are measured from a grab with the bar minus one without it, in logical px; they
+        # include libadwaita's 1 px outline ring on both sides of the slider (3 + 2, 8 + 2).
+        from calibre_plugins.adwaita_for_calibre import overlay
+        from qt.core import QEvent, QHoverEvent, QPointF, QRect, Qt
+        gui = self.gui
+        gui.library_view.alternate_views.show_view(None)
+        gui.resize(gui.width(), 620)
+        v = gui.library_view
+        sb = v.verticalScrollBar()
+
+        def bar_rect():
+            r = sb.geometry()
+            r.moveTopLeft(sb.parentWidget().mapTo(gui, r.topLeft()))
+            return r
+
+        def drawn():
+            """(columns, right margin) of what the bar paints, logical px; (0, None) if nothing."""
+            if not sb.isVisible():
+                return 0, None
+            r = bar_rect()
+            a = gui.grab(r).toImage()
+            sb.hide()
+            b = gui.grab(r).toImage()
+            sb.show()
+            dpr = a.devicePixelRatio() or 1
+            cols = [x for x in range(a.width()) if any(a.pixel(x, y) != b.pixel(x, y) for y in range(a.height()))]
+            if not cols:
+                return 0, None
+            return (cols[-1] - cols[0] + 1) / dpr, (a.width() - 1 - cols[-1]) / dpr
+
+        def crop(name):
+            r = bar_rect().adjusted(-40, 0, 0, 0)
+            r.setHeight(min(r.height(), 260))
+            pm = gui.grab(r)
+            pm.scaled(pm.width() * 2, pm.height() * 2).save(os.path.join(self.dir, f'{self.tag}-overlaybar-{name}.png'))
+
+        vp = v.viewport()
+        bar_in_v = QRect(sb.parentWidget().mapTo(v, sb.geometry().topLeft()), sb.size())
+        self.check(sb.maximum() > 0, f'overlaybar: book list scrolls (max {sb.maximum()})')
+        self.check(bar_in_v.intersects(vp.geometry()),
+                   f'overlaybar: bar {bar_in_v.getRect()} floats over the list {vp.geometry().getRect()}')
+        self.check(sb.width() == overlay.EXTENT, f'overlaybar: hit area {sb.width()} px')
+
+        def hover(on):
+            sb.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, on)
+            pos = QPointF(sb.width() / 2, sb.height() / 2)
+            if on:
+                sb.setValue(sb.maximum() // 2)  # slider under pos
+            t = QEvent.Type.HoverEnter if on else QEvent.Type.HoverLeave
+            QApplication.sendEvent(sb, QHoverEvent(t, pos, pos, QPointF(-1, -1)))
+            if on:
+                QApplication.sendEvent(sb, QHoverEvent(QEvent.Type.HoverMove, pos, pos, pos))
+            sb.update()
+
+        def idle():
+            w, m = drawn()
+            print(f'OVERLAYBAR idle width={w} margin={m}', flush=True)
+            crop('idle')
+            self.check(w is not None and abs(w - 5) <= 1, f'overlaybar: idle slider {w} px wide with its ring (3 + 2)')
+            self.check(m is not None and abs(m - 3) <= 1, f'overlaybar: idle ring {m} px from the edge (4 - 1)')
+            hover(True)
+            self.later(500, hovered)
+
+        def hovered():
+            w, m = drawn()
+            print(f'OVERLAYBAR hover width={w} margin={m}', flush=True)
+            crop('hover')
+            self.check(w is not None and abs(w - 10) <= 1, f'overlaybar: hovered bar {w} px wide with its ring (8 + 2)')
+            hover(False)
+            self.later(overlay.HOLD_MS + overlay.FADE_MS + 700, faded)
+
+        def faded():
+            w, _ = drawn()
+            print(f'OVERLAYBAR faded width={w}', flush=True)
+            self.check(w == 0, f'overlaybar: bar gone {overlay.HOLD_MS + overlay.FADE_MS} ms after the last activity (drew {w} px)')
+            QApplication.sendEvent(v, QEvent(QEvent.Type.Enter))
+            self.later(500, entered)
+
+        def entered():
+            w, _ = drawn()
+            print(f'OVERLAYBAR pointer-enter width={w}', flush=True)
+            self.check(w > 0, 'overlaybar: bar shows when the pointer enters the list')
+            self.later(300, self.next)
+
+        sb.setValue(sb.maximum() // 3)
+        self.later(500, idle)
 
     def coverzoom(self):
         # The details cover appears at its final size: no zoom-in from 0x0 on a new book or a

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Scroll bars are GNOME's thin overlay bars again on calibre 9.20 and later. calibre 9.20 ships
+  Qt 6.12, which no longer draws the fading scroll bars the plugin relied on, so they had turned
+  into wide grey bars that took space beside the content. The plugin now draws them itself, as
+  libadwaita does: a thin pill over the content that widens when the pointer is on it and fades
+  out two seconds after scrolling stops.
+
 ## [0.3.3] - 2026-12-05
 
 ### Fixed
