@@ -321,7 +321,7 @@ class EventFilter:
 
 # The calibre release the plugin was last tested against. It patches calibre internals, so a newer
 # calibre may have moved something; say so once instead of failing obscurely (audit L5).
-TESTED_WITH = (9, 18)
+TESTED_WITH = (9, 20)
 
 
 def check_calibre_version():
